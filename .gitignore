@@ -1,0 +1,35 @@
+# generated files
+.ruff_cache/
+.pytest_cache/
+build/
+dist/
+*.egg-info/
+.DS_Store
+.hypothesis/
+
+# byte-compiled / cache files
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+*.so
+
+# Jupyter/IPython
+.ipynb_checkpoints/
+
+# Environment files
+.env
+.venv/
+venv/
+env/
+pip-log.txt
+pip-delete-this-directory.txt
+
+# VS Code / PyCharm / JetBrains
+.vscode/
+.idea/
+
+# training artifacts
+.setup.cfg.json
+atari_results/
+results/

@@ -1,0 +1,25 @@
+numpy==1.26.4
+scipy==1.13.1
+ml_dtypes==0.5.1
+
+jax[cuda12-local]==0.6.2
+flax==0.10.6
+optax==0.2.4
+chex==0.1.89
+
+# Dopamine runtime
+absl-py==1.4.0
+gin-config==0.5.0
+ale-py==0.10.2
+gym==0.25.2
+gymnasium==1.0.0
+python-snappy==0.7.3
+cramjam==2.11.0
+opencv-python==4.8.1.78
+Pillow==10.2.0
+tqdm==4.67.1
+
+# tensorFlow is only legacy/support code
+tensorflow-cpu==2.18.1
+tensorflow-probability==0.25.0
+tf-slim==1.1.0

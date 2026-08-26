@@ -1,0 +1,55 @@
+[tool.black]
+line-length = 120
+target-version = ["py310"]
+skip-string-normalization = true
+exclude = '''
+/(
+    \.git
+  | \.venv
+  | build
+  | dist
+  | atari_results
+  | __pycache__
+)/
+'''
+
+[tool.isort]
+profile = "black"
+line_length = 120
+known_third_party = ["torch", "numpy", "ale_py"]
+skip = [
+  ".git",
+  ".venv",
+  "build",
+  "dist",
+  "atari_results",
+  "__pycache__",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+fix = true
+exclude = [
+  ".git",
+  ".venv",
+  "build",
+  "dist",
+  "atari_results",
+  "__pycache__",
+]
+
+[tool.ruff.lint]
+select = ["E", "F", "C90"]
+ignore = [
+  "E501",  # line too long (handled by black)
+  "F401",  # unused imports allowed during dev
+  "E203",  # black compatibility
+]
+
+[tool.ruff.lint.mccabe]
+max-complexity = 60
+
+[tool.pyright]
+pythonVersion = "3.10"
+typeCheckingMode = "basic"
