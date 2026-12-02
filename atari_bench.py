@@ -147,6 +147,13 @@ assert EPISODE_STRUCT.size == EPISODE_DTYPE.itemsize
 assert FRAME_STRUCT.size == FRAME_DTYPE.itemsize
 
 
+def read_frame_count(path):
+    try:
+        return os.path.getsize(path) // FRAME_STRUCT.size
+    except FileNotFoundError:
+        return 0
+
+
 def read_frames(path):
     try:
         f = open(path, "rb")
@@ -173,9 +180,10 @@ def read_episodes(path):
         return np.fromfile(f, dtype=EPISODE_DTYPE, count=record_count)
 
 
-def read_frame_stats(path, tail_pct=None, chunk_records=1_000_000):
-    if tail_pct is not None and not 0 < tail_pct <= 1:
-        raise ValueError("tail_pct must be > 0 and <= 1")
+def read_frame_stats(path, tail_frames=None, chunk_records=1_000_000):
+    # tail_frames: keep only the last N frames of each game run
+    if tail_frames is not None and tail_frames < 1:
+        raise ValueError("tail_frames must be >= 1")
 
     try:
         f = open(path, "rb")
@@ -187,15 +195,19 @@ def read_frame_stats(path, tail_pct=None, chunk_records=1_000_000):
         if record_count == 0:
             return {}
 
-        cutoff = 0
-        if tail_pct is not None:
-            cutoff = int(record_count * (1.0 - tail_pct))
-
         totals = {}
         previous_obs_game = None
         previous_score_game = None
         cycle = -1
         start_index = 0
+        open_key = None
+        open_rewards = np.zeros(0, dtype=np.int64)
+        open_frames = 0
+
+        def close_run():
+            if open_key is not None:
+                totals[open_key]["reward"] += int(open_rewards.sum())
+                totals[open_key]["frames"] += min(open_frames, tail_frames)
 
         while start_index < record_count:
             count = min(chunk_records, record_count - start_index)
@@ -234,17 +246,24 @@ def read_frame_stats(path, tail_pct=None, chunk_records=1_000_000):
                 if key not in totals:
                     totals[key] = {"reward": 0, "frames": 0}
 
-                global_start = start_index + int(local_start)
-                global_end = start_index + int(local_end)
-                included_start = max(global_start, cutoff)
+                if tail_frames is not None:
+                    if key != open_key:
+                        close_run()
+                        open_key, open_rewards, open_frames = key, np.zeros(0, dtype=np.int64), 0
+                    open_rewards = np.concatenate((open_rewards, frames["reward"][local_start:local_end]))[
+                        -tail_frames:
+                    ]
+                    open_frames += int(local_end - local_start)
+                    continue
 
-                if included_start < global_end:
-                    offset = included_start - start_index
-                    totals[key]["reward"] += int(frames["reward"][offset:local_end].sum(dtype=np.int64))
-                    totals[key]["frames"] += global_end - included_start
+                totals[key]["reward"] += int(frames["reward"][local_start:local_end].sum(dtype=np.int64))
+                totals[key]["frames"] += local_end - local_start
 
             previous_obs_game = int(obs_games[-1])
             start_index += len(frames)
+
+        if tail_frames is not None:
+            close_run()
 
     return totals
 

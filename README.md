@@ -72,7 +72,7 @@ For compatibility with external work that reports results using dedicated evalua
 ---
 
 ### Reward Metric
-The primary metric is the **reward per minute, computed from all training frames** for that game.
+The primary metric is the **reward per minute over the final 400k training frames** for that game.
 
 The benchmark defines the per-game score as reward per minute over all training frames. This ensures that fixed frame budgets and partial episodes are
 included consistently rather than discarded because an episode did not complete before the budget ended.
@@ -641,7 +641,77 @@ The analysis reports:
 - Geometric-mean benchmark score across games, with multiple seeds combined by geometric mean
 - Optional comparisons across experiments
 
-Scores are only comparable when the same game set is used.
+By default, scores are computed over the final 400k frames of each game run. This can be changed with:
+
+```bash
+--tail_frames N
+```
+
+Use `--tail_frames -1` to analyze the full run instead.
+
+Scores are only comparable when the same game set and scoring configuration are used.
+
+### Learning Curves
+
+`atari_analyze.py` can also save rolling geometric-mean results for generating learning curves:
+
+```bash
+python atari_analyze.py atari_results/<experiment_name> --save_rolling
+```
+
+The default rolling window is 50k frames. It can be changed with:
+
+```bash
+--rolling_window N
+```
+
+The rolling window is the trailing frame interval used to compute each point in the learning curve. For example, with the default 50k-frame window:
+
+- the first point is reported at frame 50k and covers frames 0–50k;
+- the point at frame 100k covers frames 50k–100k;
+- the point at frame 400k covers frames 350k–400k.
+
+The curve therefore begins at the rolling-window size and continues through the full experiment.
+
+The rolling results are written to the experiment directory as:
+
+```text
+rolling_<window>.npy
+```
+
+For example:
+
+```text
+rolling_50k.npy
+```
+
+The file contains one rolling geometric-mean column per seed, followed by the geometric mean across seeds.
+
+### Plotting Learning Curves
+
+Rolling-result files can be plotted with:
+
+```bash
+python atari_plot.py atari_results/<experiment_name>/rolling_50k.npy
+```
+
+To compare multiple experiments:
+
+```bash
+python atari_plot.py \
+    atari_results/experiment_a/rolling_50k.npy \
+    atari_results/experiment_b/rolling_50k.npy
+```
+
+By default, the plot shows the aggregate geometric mean across seeds for each experiment.
+
+To also show the individual seed curves:
+
+```bash
+python atari_plot.py atari_results/<experiment_name>/rolling_50k.npy --show_seeds
+```
+
+The plotting utility does not recompute benchmark results, it visualizes the rolling data produced by `atari_analyze.py`.
 
 ---
 

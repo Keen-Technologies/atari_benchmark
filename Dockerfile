@@ -1,4 +1,4 @@
-FROM nvcr.io/nvidia/pytorch:26.04-py3
+FROM nvcr.io/nvidia/pytorch:26.11-py3
 
 WORKDIR /workspaces/
 COPY requirements.txt /workspaces/requirements.txt

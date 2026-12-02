@@ -22,395 +22,75 @@ import sys
 
 import numpy as np
 
-from atari_bench import game_list, read_episodes, read_frame_stats
+from atari_bench import game_list, read_frame_count, read_frame_stats, read_frames
+
+
+def format_frames(frames):
+    # 400k / 1.6M / 2M
+    for unit, scale in (("G", 1e9), ("M", 1e6), ("k", 1e3)):
+        if frames >= scale:
+            return f"{frames / scale:g}{unit}"
+    return str(frames)
+
+
+def rolling_rpm(frame_path, window_length, num_windows):
+    # RPM over the trailing `window_length` frames at every frame >= window_length
+    reward = read_frames(frame_path)["reward"]
+    cum = np.cumsum(reward, dtype=np.int64)
+    rpm = np.full(num_windows, np.nan)
+    n = min(num_windows, len(reward) - window_length + 1)
+    if n > 0:
+        rpm[:n] = (cum[window_length - 1 : window_length - 1 + n] - np.concatenate(([0], cum[: n - 1]))) / (
+            window_length / 3600.0
+        )
+    return rpm
+
+
+def save_rolling(experiment_dir, frame_paths, experiment_length, num_seeds, instances_per_seed, window_length):
+    # per seed: GM over instances of the rolling RPM (floor 1, as in the tables); across seeds: GM of those
+    num_windows = experiment_length - window_length + 1  # index i = window ending at frame window_length + i
+    if num_windows < 1:
+        print(f"WARNING: {experiment_dir} is shorter than the rolling window, skipping --save_rolling")
+        return
+    seed_log_gm = np.zeros((num_seeds, num_windows))
+    for seed in range(num_seeds):
+        for instance in range(instances_per_seed):
+            idx = instance + seed * instances_per_seed
+            rpm = rolling_rpm(frame_paths[idx], window_length, num_windows) if idx < len(frame_paths) else np.nan
+            seed_log_gm[seed] += np.log(np.maximum(rpm, 1.0)) / instances_per_seed
+    seed_gm = np.exp(seed_log_gm)  # (seeds, windows); NaN until every instance reached the window
+    gm = np.exp(np.mean(seed_log_gm, axis=0))  # (windows,): GM across seeds
+    out = np.column_stack((seed_gm.T, gm)).astype(np.float32)  # (windows, seeds + 1): per-seed columns, GM last
+    out_path = os.path.join(experiment_dir, f"rolling_{format_frames(window_length)}.npy")
+    np.save(out_path, out)
+    print(f"rolling output: {out_path} {tuple(out.shape)}")
 
 
 def parse_args():
     parser = argparse.ArgumentParser(description="Analyze Atari experiment results")
     parser.add_argument("experiments", nargs="*", help="Experiment directories")
     parser.add_argument("--experiment_dir", default="atari_results", help="Base directory for experiments.")
-    parser.add_argument("--plot", action="store_true", help="Write plot to disk. requires matplotlib")
     parser.add_argument(
-        "--tail_pct",
-        type=float,
-        default=None,
-        help="Use only the last fraction of frames when computing RPM (e.g. 0.2 = last 20%%)",
+        "--tail_frames",
+        type=int,
+        default=400_000,
+        help="Compute RPM over only the final N frames of each game run; -1 = whole run",
     )
-    return parser.parse_args()
-
-
-def plot_single_cycle(experiment_dir, instance_episodes, game_names, num_seeds, instances_per_seed):
-    num_games = len(game_names)
-
-    try:
-        import matplotlib
-
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-        from matplotlib.colors import TABLEAU_COLORS
-    except ImportError:
-        print("WARNING: matplotlib not installed, skipping plot_single_cycle")
-        return
-
-    cols = min(4, int(np.ceil(np.sqrt(num_games))))
-    rows = int(np.ceil(num_games / cols))
-
-    fig, axes = plt.subplots(rows, cols, figsize=(cols * 5.5, rows * 3.8), dpi=140)
-    axes = np.array(axes).reshape(-1)
-
-    line_color = "tab:orange"
-    seed_colors = [c for name, c in TABLEAU_COLORS.items() if name != line_color]
-
-    # scale alpha based on number of seeds
-    t = min(num_seeds, 8) / 8
-    seed_alpha = 0.5 - (0.5 - 0.15) * t
-
-    game_x = [[[] for _ in range(num_seeds)] for _ in range(num_games)]
-    game_y = [[[] for _ in range(num_seeds)] for _ in range(num_games)]
-
-    for seed in range(num_seeds):
-        for instance in range(instances_per_seed):
-            episodes = instance_episodes[instance + seed * instances_per_seed]
-
-            for e in range(len(episodes)):
-                ep = episodes[e]
-
-                end_frame = int(ep["frame"])
-                reward = float(ep["score"])
-                g = int(ep["game"])
-
-                if e == 0:
-                    delta = end_frame
-                else:
-                    delta = end_frame - int(episodes[e - 1]["frame"])
-
-                if delta <= 0:
-                    continue
-
-                rr = reward / (delta / 3600.0)
-
-                game_x[g][seed].append(end_frame)
-                game_y[g][seed].append(rr)
-
-    x_scale = 1e3
-
-    max_frame_all = 0
-    for g in range(num_games):
-        for arr in game_x[g]:
-            if arr:
-                max_frame_all = max(max_frame_all, max(arr))
-    max_frame_all_k = max_frame_all / x_scale
-
-    def _get_step_val(max_val):
-        raw_step = max_val / 8
-        for s in [10, 20, 25, 50, 100, 200]:
-            if raw_step <= s:
-                return s
-        return 200
-
-    step = _get_step_val(max_frame_all_k)
-    max_tick = int(np.ceil(max_frame_all_k / step) * step)
-    xticks = np.arange(0, max_tick + 1, step)
-
-    x_label = "Frame (K)"
-    y_label = "RPM"
-
-    for g in range(num_games):
-        ax = axes[g]
-        ax.set_facecolor("white")
-        ax.grid(False)
-
-        for spine in ax.spines.values():
-            spine.set_linewidth(0.5)
-
-        all_x = []
-        all_y = []
-
-        legend_handles = []
-        legend_labels = []
-
-        # per-seed scatter of episode data
-        for seed in range(num_seeds):
-            xs = np.asarray(game_x[g][seed])
-            ys = np.asarray(game_y[g][seed])
-
-            if xs.size == 0:
-                continue
-
-            order = np.argsort(xs)
-            xs = xs[order]
-            ys = ys[order]
-
-            xs_scaled = xs / x_scale
-
-            # downsample
-            if xs.size > 200:
-                idx = np.linspace(0, xs.size - 1, 200).astype(int)
-                xs_plot = xs_scaled[idx]
-                ys_plot = ys[idx]
-            else:
-                xs_plot = xs_scaled
-                ys_plot = ys
-
-            sc = ax.scatter(xs_plot, ys_plot, s=8, alpha=seed_alpha, color=seed_colors[seed % len(seed_colors)])
-
-            legend_handles.append(sc)
-            legend_labels.append(f"s{seed}")
-
-            all_x.append(xs_scaled)
-            all_y.append(ys)
-
-        if not all_x:
-            ax.set_title(game_names[g], fontsize=12)
-            continue
-
-        xs_all = np.concatenate(all_x)
-        ys_all = np.concatenate(all_y)
-
-        bins = int(np.clip(len(xs_all) // 5, 50, 100))
-        xmin, xmax = xs_all.min(), xs_all.max()
-        bin_edges = np.linspace(xmin, xmax, bins + 1)
-
-        bin_vals = [[] for _ in range(bins)]
-
-        for seed in range(num_seeds):
-            xs = np.asarray(game_x[g][seed]) / x_scale
-            ys = np.asarray(game_y[g][seed])
-
-            if xs.size == 0:
-                continue
-
-            inds = np.searchsorted(bin_edges, xs, side='right') - 1
-            for i, y in zip(inds, ys):
-                if 0 <= i < bins:
-                    bin_vals[i].append(y)
-
-        bin_means = np.array([np.mean(v) if v else np.nan for v in bin_vals])
-        valid = ~np.isnan(bin_means)
-
-        if valid.sum() >= 1:
-            x_centers = (bin_edges[:-1] + bin_edges[1:]) / 2
-            x_centers = x_centers[valid]
-            y_vals = bin_means[valid]
-
-            # anchor first point
-            x0 = xs_all.min()
-            y0 = ys_all[np.argmin(xs_all)]
-
-            x_centers = np.insert(x_centers, 0, x0)
-            y_vals = np.insert(y_vals, 0, y0)
-
-            if y_vals.size >= 10:
-                k = 5
-                smooth = np.convolve(y_vals, np.ones(k) / k, mode='valid')
-                smooth_x = x_centers[4:]
-            else:
-                smooth = y_vals
-                smooth_x = x_centers
-
-            (line,) = ax.plot(smooth_x, smooth, linewidth=2.0, color=line_color, zorder=10)
-
-            legend_handles.append(line)
-            legend_labels.append("mean")
-
-        ax.set_xlim(0, max_frame_all_k)
-        ax.set_xticks(xticks)
-
-        ax.set_title(game_names[g], fontsize=12)
-        ax.set_xlabel(x_label, fontsize=10)
-        ax.set_ylabel(y_label, fontsize=10)
-        ax.tick_params(labelsize=9)
-
-        ax.legend(legend_handles, legend_labels, fontsize=8, loc="upper left", frameon=False)
-
-    for i in range(num_games, len(axes)):
-        axes[i].axis("off")
-
-    title = os.path.basename(os.path.normpath(experiment_dir))
-    title = title.replace("_", " ")
-    fig.suptitle(title, fontsize=14, fontweight='semibold')
-
-    plt.subplots_adjust(left=0.06, right=0.98, top=0.92, bottom=0.08, hspace=0.35, wspace=0.2)
-
-    out_path = os.path.join(experiment_dir, "analyze_results.png")
-    plt.savefig(out_path)
-    plt.close(fig)
-
-    print(f"plot output: {out_path}")
-
-
-def plot_multi_experiment(experiment_dirs, experiment_titles, experiment_instance_episodes, game_names):
-    num_games = len(game_names)
-
-    try:
-        import matplotlib
-
-        matplotlib.use("Agg")
-        import matplotlib.pyplot as plt
-        from matplotlib.colors import TABLEAU_COLORS
-    except ImportError:
-        print("WARNING: matplotlib not installed, skipping plot_multi_experiment")
-        return
-
-    cols = min(4, int(np.ceil(np.sqrt(num_games))))
-    rows = int(np.ceil(num_games / cols))
-
-    fig, axes = plt.subplots(rows, cols, figsize=(cols * 5.5, rows * 3.8), dpi=140)
-    axes = np.array(axes).reshape(-1)
-
-    exp_colors = [c for name, c in TABLEAU_COLORS.items()]
-
-    x_scale = 1e3
-    x_label = "Frame (K)"
-    y_label = "RPM"
-
-    max_frame_all = 0
-    for exp_idx in range(len(experiment_dirs)):
-        instance_episodes = experiment_instance_episodes[exp_idx]
-
-        num_instances = len(instance_episodes)
-        if num_instances == 0:
-            continue
-
-        num_seeds = max(1, num_instances // num_games)
-        instances_per_seed = min(num_instances, num_games)
-
-        for seed in range(num_seeds):
-            for instance in range(instances_per_seed):
-                episodes = instance_episodes[instance + seed * instances_per_seed]
-
-                for e in range(len(episodes)):
-                    end_frame = int(episodes[e]["frame"])
-                    if end_frame > max_frame_all:
-                        max_frame_all = end_frame
-
-    max_frame_all_k = max_frame_all / x_scale
-
-    def _get_step_val(max_val):
-        raw_step = max_val / 8
-        for s in [10, 20, 25, 50, 100, 200]:
-            if raw_step <= s:
-                return s
-        return 200
-
-    step = _get_step_val(max_frame_all_k)
-    max_tick = int(np.ceil(max_frame_all_k / step) * step)
-    xticks = np.arange(0, max_tick + 1, step)
-
-    for g in range(num_games):
-        ax = axes[g]
-        ax.set_facecolor("white")
-        ax.grid(False)
-
-        for spine in ax.spines.values():
-            spine.set_linewidth(0.5)
-
-        for exp_idx in range(len(experiment_dirs)):
-            instance_episodes = experiment_instance_episodes[exp_idx]
-
-            num_instances = len(instance_episodes)
-            if num_instances == 0:
-                continue
-
-            num_seeds = max(1, num_instances // num_games)
-            instances_per_seed = min(num_instances, num_games)
-
-            xs_all = []
-            ys_all = []
-
-            # collapse seeds
-            for seed in range(num_seeds):
-                for instance in range(instances_per_seed):
-                    episodes = instance_episodes[instance + seed * instances_per_seed]
-
-                    for e in range(len(episodes)):
-                        ep = episodes[e]
-
-                        end_frame = int(ep["frame"])
-                        reward = float(ep["score"])
-                        game = int(ep["game"])
-
-                        if game != g:
-                            continue
-
-                        if e == 0:
-                            delta = end_frame
-                        else:
-                            delta = end_frame - int(episodes[e - 1]["frame"])
-
-                        if delta <= 0:
-                            continue
-
-                        rr = reward / (delta / 3600.0)
-
-                        xs_all.append(end_frame / x_scale)
-                        ys_all.append(rr)
-
-            if not xs_all:
-                continue
-
-            xs_all = np.asarray(xs_all)
-            ys_all = np.asarray(ys_all)
-
-            order = np.argsort(xs_all)
-            xs_all = xs_all[order]
-            ys_all = ys_all[order]
-
-            bins = 100
-            xmin, xmax = xs_all.min(), xs_all.max()
-            bin_edges = np.linspace(xmin, xmax, bins + 1)
-
-            bin_vals = [[] for _ in range(bins)]
-
-            inds = np.searchsorted(bin_edges, xs_all, side='right') - 1
-            for i, y in zip(inds, ys_all):
-                if 0 <= i < bins:
-                    bin_vals[i].append(y)
-
-            bin_means = np.array([np.mean(v) if v else np.nan for v in bin_vals])
-            valid = ~np.isnan(bin_means)
-
-            if valid.sum() >= 1:
-                x_centers = (bin_edges[:-1] + bin_edges[1:]) / 2
-                x_centers = x_centers[valid]
-                y_vals = bin_means[valid]
-
-                if y_vals.size >= 10:
-                    k = 5
-                    smooth = np.convolve(y_vals, np.ones(k) / k, mode='valid')
-                    smooth_x = x_centers[k - 1 :]
-                else:
-                    smooth = y_vals
-                    smooth_x = x_centers
-                ax.plot(
-                    smooth_x,
-                    smooth,
-                    linewidth=2.5,
-                    color=exp_colors[exp_idx % len(exp_colors)],
-                    label=experiment_titles[exp_idx],
-                )
-
-        ax.legend(loc="upper left", frameon=False, fontsize=9)
-        ax.set_title(game_names[g], fontsize=12)
-        ax.set_xlabel(x_label, fontsize=10)
-        ax.set_ylabel(y_label, fontsize=10)
-        ax.tick_params(labelsize=9)
-
-        ax.set_xticks(xticks)
-        ax.set_xlim(0, max_frame_all_k)
-
-    for i in range(num_games, len(axes)):
-        axes[i].axis("off")
-
-    fig.suptitle(" vs ".join(experiment_titles), fontsize=14, fontweight='semibold')
-
-    plt.subplots_adjust(left=0.06, right=0.98, top=0.92, bottom=0.08, hspace=0.35, wspace=0.2)
-
-    out_path = os.path.join(experiment_dirs[0], "analyze_multi_experiment.png")
-    plt.savefig(out_path)
-    plt.close(fig)
-
-    print(f"plot output: {out_path}")
+    parser.add_argument(
+        "--save_rolling", action="store_true", help="Save rolling geometric-mean results for learning curves"
+    )
+    parser.add_argument(
+        "--rolling_window",
+        type=int,
+        default=50_000,
+        help="Trailing frame window used to compute each --save_rolling RPM point",
+    )
+    args = parser.parse_args()
+
+    if args.rolling_window <= 0:
+        parser.error("--rolling_window must be greater than 0")
+
+    return args
 
 
 def main():
@@ -429,7 +109,7 @@ def main():
 
     experiment_titles = []
     experiment_scores = []
-    experiment_instance_episodes = []
+    experiment_lengths = []  # frames per instance, one entry per experiment
     experiment_num_seeds = None
     analysis_game_names = None
 
@@ -438,8 +118,9 @@ def main():
             print(f"ERROR: experiment_dir not found: {experiment_dir}")
             sys.exit(1)
 
-        raw_instance_episodes = []
         instance_frame_stats = []
+        instance_frame_counts = []
+        instance_frame_paths = []
         instance_game_manifests = []
 
         # load instances until we hit a missing instance directory
@@ -453,10 +134,9 @@ def main():
                 print(f"WARNING: missing {frame_path}, stopping instance scan")
                 break
 
-            stats = read_frame_stats(frame_path, tail_pct=args.tail_pct)
-
-            episode_path = os.path.join(inst_dir, "atari_episodes.i32")
-            episodes = read_episodes(episode_path)
+            stats = read_frame_stats(frame_path, tail_frames=None if args.tail_frames == -1 else args.tail_frames)
+            instance_frame_counts.append(read_frame_count(frame_path))
+            instance_frame_paths.append(frame_path)
 
             games_path = os.path.join(inst_dir, "games.txt")
             if os.path.isfile(games_path):
@@ -465,7 +145,6 @@ def main():
             else:
                 games = game_list
 
-            raw_instance_episodes.append(episodes)
             instance_frame_stats.append(stats)
             instance_game_manifests.append(games)
 
@@ -473,9 +152,8 @@ def main():
             print(f"ERROR: no valid instances found in {experiment_dir}")
             sys.exit(1)
 
-        # 'shuffle_games' makes game indices instance-local because each instance may
-        # have a differently ordered games.txt. Decode frame and episode indices to names
-        # and normalize them here.
+        # 'shuffle_games' makes game indices instance-local because each instance may have a
+        # differently ordered games.txt. Decode frame indices to names and normalize them here.
         used_game_names = set()
         for stats, games in zip(instance_frame_stats, instance_game_manifests):
             for raw_game, _ in stats:
@@ -488,20 +166,6 @@ def main():
         game_names.extend(sorted(used_game_names - set(game_list)))
         game_name_to_index = {name: i for i, name in enumerate(game_names)}
         num_games = len(game_names)
-
-        # remap local game indices to the normalized analysis indices used across instances.
-        instance_episodes = []
-        for episodes, games in zip(raw_instance_episodes, instance_game_manifests):
-            episodes = episodes.copy()
-            names = []
-            for raw_index in episodes["game"]:
-                raw_index = int(raw_index)
-                if raw_index < 0 or raw_index >= len(games):
-                    print(f"ERROR: game index {raw_index} is not present in the manifest for {experiment_dir}")
-                    sys.exit(1)
-                names.append(games[raw_index])
-            episodes["game"] = [game_name_to_index[name] for name in names]
-            instance_episodes.append(episodes)
 
         if analysis_game_names is None:
             analysis_game_names = game_names
@@ -532,9 +196,6 @@ def main():
                 num_cycles = max(num_cycles, cycle + 1)
 
         print(f"{experiment_dir}: {num_instances} instances, {num_cycles} cycles, {num_seeds} seeds")
-
-        if args.plot and num_cycles == 1:
-            plot_single_cycle(experiment_dir, instance_episodes, game_names, num_seeds, instances_per_seed)
 
         for seed in range(num_seeds):
             if num_cycles > 1 and len(experiment_dirs) > 1:
@@ -572,16 +233,22 @@ def main():
                 title = f"{title}:{seed}"
             experiment_titles.append(title)
 
-        experiment_instance_episodes.append(instance_episodes)
+        experiment_lengths.append(max(instance_frame_counts))
 
-    if args.plot and num_cycles == 1 and len(experiment_dirs) > 1:
-        plot_titles = [os.path.basename(os.path.normpath(experiment_dir)) for experiment_dir in experiment_dirs]
-        plot_multi_experiment(experiment_dirs, plot_titles, experiment_instance_episodes, analysis_game_names)
+        if args.save_rolling:
+            save_rolling(
+                experiment_dir,
+                instance_frame_paths,
+                max(instance_frame_counts),
+                num_seeds,
+                instances_per_seed,
+                args.rolling_window,
+            )
 
-    if args.tail_pct is not None:
-        print(f"Rewards per minute (last {args.tail_pct * 100:.0f}% of run)")
-    else:
-        print("Rewards per minute")
+    lengths = sorted(set(experiment_lengths))
+    print("Total experiment length: " + ", ".join(format_frames(n) for n in lengths) + " frames")
+    tail_desc = "whole run" if args.tail_frames == -1 else f"final {format_frames(args.tail_frames)} frames"
+    print(f"Rewards per minute ({tail_desc})")
     if num_cycles > 1:
         geometric_means = []
 
@@ -624,7 +291,7 @@ def main():
         if num_seeds > 1:
             mean_geometric_means = np.exp(np.mean(np.log(geometric_means), axis=0))
 
-            print(f"\ngeometric mean across {num_seeds} seeds:", end="")
+            print(f"\nGeometric mean across {num_seeds} seeds:", end="")
             for geometric_mean in mean_geometric_means:
                 print(f"{geometric_mean:8.1f}", end="")
             print()
@@ -697,9 +364,8 @@ def main():
             if exp > 0:
                 print(' ' * 5, end='')
         print()
-
         if len(experiment_dirs) == 1 and num_seeds > 1:
-            print(f"geometric mean across {num_seeds} seeds: {math.exp(total / num_seeds):.1f}")
+            print(f"Geometric mean across {num_seeds} seeds: {math.exp(total / num_seeds):.1f}")
 
 
 if __name__ == "__main__":
