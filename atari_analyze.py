@@ -34,23 +34,29 @@ def format_frames(frames):
 
 
 def rolling_rpm(frame_path, window_length, num_windows):
-    # RPM over the trailing `window_length` frames at every frame >= window_length
-    reward = read_frames(frame_path)["reward"]
-    cum = np.cumsum(reward, dtype=np.int64)
+    # RPM over the trailing `window_length` frames; index i = window ending at frame i.
+    # The window is reset at every game switch.
+    # For the first window_length frames of a cycle it covers only the frames since the switch.
+    # As in read_frame_stats, the reward on the frame that switches games belongs to the previous game.
+    frames = read_frames(frame_path)
+    reward = frames["reward"]
+    cum = np.concatenate(([0], np.cumsum(reward, dtype=np.int64)))  # cum[e] = reward over the first e records
     rpm = np.full(num_windows, np.nan)
-    n = min(num_windows, len(reward) - window_length + 1)
-    if n > 0:
-        rpm[:n] = (cum[window_length - 1 : window_length - 1 + n] - np.concatenate(([0], cum[: n - 1]))) / (
-            window_length / 3600.0
-        )
+    switches = np.flatnonzero(frames["game"][1:] != frames["game"][:-1]) + 2  # first reward index of each new cycle
+    starts = np.concatenate(([0], switches))
+    ends = np.concatenate((switches, [len(frames)]))
+    for start, end in zip(starts, ends):
+        e = np.arange(start + 1, min(end, num_windows) + 1)  # window end frames (exclusive index), row = e - 1
+        width = np.minimum(window_length, e - start)
+        rpm[e - 1] = (cum[e] - cum[e - width]) / (width / 3600.0)
     return rpm
 
 
 def save_rolling(experiment_dir, frame_paths, experiment_length, num_seeds, instances_per_seed, window_length):
     # per seed: GM over instances of the rolling RPM (floor 1, as in the tables); across seeds: GM of those
-    num_windows = experiment_length - window_length + 1  # index i = window ending at frame window_length + i
+    num_windows = experiment_length  # index i = window ending at frame i (partial window before window_length)
     if num_windows < 1:
-        print(f"WARNING: {experiment_dir} is shorter than the rolling window, skipping --save_rolling")
+        print(f"WARNING: {experiment_dir} has no frames, skipping --save_rolling")
         return
     seed_log_gm = np.zeros((num_seeds, num_windows))
     for seed in range(num_seeds):
@@ -77,7 +83,9 @@ def parse_args():
         help="Compute RPM over only the final N frames of each game run; -1 = whole run",
     )
     parser.add_argument(
-        "--save_rolling", action="store_true", help="Save rolling geometric-mean results for learning curves"
+        "--save_rolling",
+        action="store_true",
+        help="Save rolling geometric-mean results for learning curves (window reset at every game switch)",
     )
     parser.add_argument(
         "--rolling_window",
