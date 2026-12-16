@@ -54,8 +54,9 @@ Agents interact with a **single stream of experience**.
 - No parallel environments
 - No vectorized rollouts
 
-The benchmark requires a single, sequential stream of interaction. Agents evaluated under the benchmark protocol must not use parallel environments
-or vectorized rollouts to collect additional environment experience.
+The benchmark requires a single, sequential stream of interaction. Agents evaluated under the benchmark protocol must not use parallel environments 
+or vectorized rollouts to collect additional environment experience. This keeps experience comparable across agents, so performance gains reflect 
+learning from the same sequential stream rather than increased experience throughput.
 
 ---
 
@@ -74,7 +75,7 @@ For compatibility with external work that reports results using dedicated evalua
 ### Reward Metric
 The primary metric is the **reward per minute over the final 400k training frames** for that game.
 
-The benchmark defines the per-game score as reward per minute over all training frames. This ensures that fixed frame budgets and partial episodes are
+The benchmark defines the per-game score as reward per minute over the final 400k training frames. This ensures that fixed frame budgets and partial episodes are
 included consistently rather than discarded because an episode did not complete before the budget ended.
 
 ---
@@ -92,7 +93,7 @@ For benchmark scores to be comparable:
 ---
 
 ### Episode End Conditions
-Some Atari games can run indefinitely. The benchmark therefore supports forced episode termination.
+Some Atari games can run indefinitely. The benchmark therefore supports forced truncation and reset.
 
 Episode termination is ignored by the benchmark metric of reward per minute. The benchmark still makes this signal available for the learning agent. A learning agent can ignore this boundary.
 
@@ -115,7 +116,7 @@ frame schedules solely because the budget is available; frame-dependent schedule
 ---
 
 ### Environment Settings
-- ALE legal action set is used by default
+- The full ALE legal action set for the game is used by default
 - Sticky actions are enabled by default
 - Observations are 160×210 RGB at 60 FPS
 - Frame skipping is not imposed by the benchmark
@@ -170,9 +171,9 @@ The benchmark uses a fixed set of 32 Atari games derived from commonly used Atar
   - **Freeway** (often no reward within 100k steps for random agents)
   - **Frostbite** (high variance)
 - Add:
-  - **Name This Game**, **Phoenix**, **Bowling**, **Yars Revenge** (from the Atari-57 paper)
-  - **Berzerk**, **Centipede**, **Defender** (from physical_atari lists)
-  - **Space Invaders**, **Beam Rider** (from the original DQN paper)
+  - **Name This Game**, **Phoenix**, **Bowling**, **Yars Revenge**
+  - **Berzerk**, **Centipede**, **Defender**
+  - **Space Invaders**, **Beam Rider**
   - **Time Pilot**, **Robotank**
 
 This fixed game set defines the benchmark aggregation set. Benchmark scores are only comparable when the same game set is used.
@@ -186,7 +187,7 @@ The 32-game set is intended to provide:
 - Enough games for aggregation to reflect performance across the benchmark rather than a small number of titles
 - A bounded compute requirement for a complete benchmark run
 
-The fixed game set also maps cleanly to balanced benchmark runs, as described in the benchmark protocol below.
+The 32-game set is chosen for the benchmark's fast-learning objective. Games are selected to provide useful reward feedback within a 400k-frame horizon, support positive-score geometric aggregation, and avoid dynamics dominated by hard exploration or effectively indefinite play. The resulting set provides broad coverage while keeping a complete benchmark run computationally practical. The fixed 32-game set also maps cleanly to balanced benchmark runs, as described in the benchmark protocol below.
 
 ---
 
