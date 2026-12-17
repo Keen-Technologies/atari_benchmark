@@ -187,7 +187,7 @@ The 32-game set is intended to provide:
 - Enough games for aggregation to reflect performance across the benchmark rather than a small number of titles
 - A bounded compute requirement for a complete benchmark run
 
-The 32-game set is chosen for the benchmark's fast-learning objective. Games are selected to provide useful reward feedback within a 400k-frame horizon, support positive-score geometric aggregation, and avoid dynamics dominated by hard exploration or effectively indefinite play. The resulting set provides broad coverage while keeping a complete benchmark run computationally practical. The fixed 32-game set also maps cleanly to balanced benchmark runs, as described in the benchmark protocol below.
+The 32-game set is chosen for the benchmark's fast-learning objective. Games are selected to provide useful reward feedback within a 400k-frame horizon, support positive-score geometric aggregation, and avoid dynamics dominated by hard exploration or effectively indefinite play. The resulting set provides broad coverage while keeping a complete benchmark run computationally practical. Thirty-two is also a practical choice because it divides evenly across common 4- and 8-GPU nodes, enabling efficient balanced runs.
 
 ---
 

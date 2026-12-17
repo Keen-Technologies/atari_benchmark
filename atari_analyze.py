@@ -90,7 +90,7 @@ def parse_args():
     parser.add_argument(
         "--rolling_window",
         type=int,
-        default=50_000,
+        default=400_000,
         help="Trailing frame window used to compute each --save_rolling RPM point",
     )
     args = parser.parse_args()
