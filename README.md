@@ -696,6 +696,8 @@ Binary stream of state checkpoints. Each entry consists of:
 - `size`: byte size of the serialized state
 - `state_bytes`: pickled ALE state
 
+`atari_states.bin` contains pickled ALE state. Only replay or extract state files from trusted sources.
+
 Snapshots are written:
 - every N frames (e.g. 1000)
 - at episode termination
