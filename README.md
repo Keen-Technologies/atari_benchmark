@@ -63,12 +63,9 @@ Agents with additional dependencies may provide their own Dockerfile. For exampl
 
 ## Benchmark Purpose
 
-The benchmark supports two purposes.
-The primary purpose is to evaluate the performance of reinforcement learning algorithms in an experience-limited regime, for example what can be learned within hours (or a working day) from a single stream of real-world experience.
-This purpose is similar to previous Atari benchmarks.
-The secondary purpose is to evaluate reinforcement learning algorithms when the stream of experience has a changing distribution, which is operationalized here by switching between Atari games.
-This purpose is aligned with research topics in continual reinforcement learning, including forgetting, network plasticity, generalization, and knowledge transfer.
+The benchmark evaluates reinforcement learning algorithms for efficiency in learning from a single stream of experience within a fixed frame budget.
 
+Scores are aggregated across games using a geometric mean. This provides a low-variance aggregate score and enables efficient use of independent seeds for algorithm evaluation.
 
 ---
 
@@ -187,23 +184,6 @@ environment stochasticity from agent-owned random number generators.
 The default sticky probability is `0.25`. Because this implementation differs from using ALE's internal sticky-action setting, comparisons with results that
 use a different sticky-action implementation should report that protocol difference explicitly.
 
----
-
-### Game Cycles
-
-The secondary purpose of the benchmark is to evaluate reinforcement learning algorithms under changing distributions, which is achieved by switching between games.
-
-Agents can be trained across **cycles of games**, playing different games sequentially with:
-- No explicit signal that the game has changed
-- No reset of learned agent state between games
-
-By default, instances cycle through the full benchmark game list. Named game cycles may define a smaller or specialized ordered set of games for targeted experiments.
-
-This allows study of:
-- Continued plasticity
-- Transfer learning
-- Cross-game generalization
-- Interference and catastrophic forgetting
 
 ---
 
@@ -303,27 +283,6 @@ They should not be compared directly to benchmark scores, because:
 
 Benchmark scores are only meaningful when **many games contribute to the same experiment**.
 
----
-
-### Multi-Cycle Training
-
-In multi-cycle mode:
-
-- Each instance plays a sequence of games
-- Games switch after `cycle_frames`
-- No explicit game-change signal is given
-- No reset of learned agent state between games
-- By default, games are selected from the full benchmark game list
-- `--cycle_games` may select an ordered list of games to cycle through instead
-
-In the default multi-cycle configuration, selects its game index as:
-
-    game_index = (cycle + instance_id) % len(active_games)
-
-where `active_games` is either the full benchmark game list or the ordered list of games.
-
-Across multiple instances, `instance_id` offsets the starting position so instances are distributed across the active game cycle.
-
 
 ---
 
@@ -353,8 +312,8 @@ class Agent(BenchmarkAgent):
 The constructor receives:
 - `directory`: working directory for this benchmark instance.
 - `seed`: benchmark-provided seed for this agent instance. Agents should use it to seed all agent-owned random number generators.
-- `num_actions`: size of the benchmark-provided action set. The action space is established from the first loaded game and remains fixed for the lifetime of a multi-game instance, so reduced action sets require compatible action spaces across the games being cycled.
-- `total_frames`: complete training budget in 60 Hz ALE emulator frames across all game cycles. Agents that operate at a lower decision rate should derive their own decision/update counts from the source agent's cadence.
+- `num_actions`: size of the benchmark-provided action set.
+- `total_frames`: complete training budget in 60 Hz ALE emulator frames. Agents that operate at a lower decision rate should derive their own decision/update counts from the source agent's cadence.
 
 `frame()` receives:
 - `observation_rgb8`: `uint8` RGB image with shape `[210, 160, 3]`
@@ -363,7 +322,7 @@ The constructor receives:
   - `0`: ongoing
   - `1`: loss of life
   - `2`: game over
-  - `3`: forced termination/reset caused by a scheduled game switch or max-frames-without-reward reset
+  - `3`: forced truncation/reset
 - `eval_mode`: when true, the agent should run inference-only behavior appropriate to the source implementation, with no learning, parameter updates, or replay updates.
 - `kwargs`: optional auxiliary information from the harness (agents intended for benchmark comparison should not depend on values supplied through kwargs)
 
@@ -424,7 +383,7 @@ Intended for small agents or reference implementations.
 
 Example layout:
 ```
-benchmark/
+atari_benchmark/
   Dockerfile
   requirements.txt
   single_file_agent.py
@@ -446,7 +405,7 @@ Intended for agents with substantial dependencies (e.g., PyTorch-based agents, l
 
 Example layout:
 ```
-benchmark/
+atari_benchmark/
   dir_based_agent/
     agent.py
     Dockerfile
@@ -550,28 +509,6 @@ python atari_run.py my_agent --cycle_frames 2000000
 ```
 
 Increases the per-game training budget while preserving the same game set and protocol settings other than training duration.
-
----
-
-#### Transfer Across Games
-
-```bash
-python atari_run.py my_agent --cycles 8
-```
-
-Runs multiple cycles through the game list, allowing analysis of transfer and continued learning as the agent encounters new games over time.
-
----
-
-#### Forgetting
-
-An ordered list of games to cycle through can be used to repeatedly train across a targeted set of games:
-
-```bash
-python atari_run.py my_agent --cycles 12 --cycle_games space_invaders demon_attack air_raid beam_rider name_this_game phoenix
-```
-
-The selected games are played sequentially and repeat when the end of the cycle is reached, making interference and forgetting effects easier to observe.
 
 ---
 
@@ -700,63 +637,39 @@ Scores are only comparable when the same game set and scoring configuration are 
 
 ### Learning Curves
 
-`atari_analyze.py` can also save rolling geometric-mean results for generating learning curves:
+`atari_analyze.py` can save rolling geometric-mean results for generating learning curves:
 
 ```bash
 python atari_analyze.py atari_results/<experiment_name> --save_rolling
 ```
 
-The default rolling window is 50k frames. It can be changed with:
+The default rolling window is 400k frames, matching the recommended learning-curve view in the paper. Before 400k frames are available, each point uses the frames available so far.
+
+A smaller window, such as 50k frames, can be used to inspect shorter-timescale behavior:
 
 ```bash
---rolling_window N
+python atari_analyze.py atari_results/<experiment_name> --save_rolling --rolling_window 50000
 ```
 
-The rolling window is the trailing frame interval used to compute each point in the learning curve. For example, with the default 50k-frame window:
-
-- the first point is reported at frame 50k and covers frames 0–50k;
-- the point at frame 100k covers frames 50k–100k;
-- the point at frame 400k covers frames 350k–400k.
-
-The curve therefore begins at the rolling-window size and continues through the full experiment.
-
-The rolling results are written to the experiment directory as:
-
-```text
-rolling_<window>.npy
-```
-
-For example:
-
-```text
-rolling_50k.npy
-```
-
-The file contains one rolling geometric-mean column per seed, followed by the geometric mean across seeds.
+Rolling results are written to the experiment directory as `rolling_<window>.npy`.
 
 ### Plotting Learning Curves
 
-Rolling-result files can be plotted with:
+Plot the default 400k rolling curve with:
 
 ```bash
-python atari_plot.py atari_results/<experiment_name>/rolling_50k.npy
+python atari_plot.py atari_results/<experiment_name>/rolling_400k.npy
 ```
 
 To compare multiple experiments:
 
 ```bash
 python atari_plot.py \
-    atari_results/experiment_a/rolling_50k.npy \
-    atari_results/experiment_b/rolling_50k.npy
+    atari_results/experiment_a/rolling_400k.npy \
+    atari_results/experiment_b/rolling_400k.npy
 ```
 
-By default, the plot shows the aggregate geometric mean across seeds for each experiment.
-
-To also show the individual seed curves:
-
-```bash
-python atari_plot.py atari_results/<experiment_name>/rolling_50k.npy --show_seeds
-```
+Use `--show_seeds` to also plot individual seed curves.
 
 The plotting utility does not recompute benchmark results, it visualizes the rolling data produced by `atari_analyze.py`.
 
@@ -799,7 +712,7 @@ Fields per frame:
   - `0`: normal
   - `1`: life lost
   - `2`: game over
-  - `3`: scheduled-switch/max-no-reward
+  - `3`: forced truncation/reset
 - `agent_action`: next action selected by policy
 - `crc32`: checksum of RGB observation after action
 
@@ -907,6 +820,14 @@ Supports:
 
 Output:
 - MP4 video at 60 FPS
+
+---
+
+## Additional Capability: Multi-Cycle Training
+
+The harness also supports running an agent across sequential cycles of different Atari games without resetting learned agent state between games.
+
+This mode is not part of the canonical GMAtari benchmark protocol, but is available for experiments involving transfer, interference, plasticity, and continual learning. See the `--cycles` and `--cycle_games` options in `atari_bench.py`.
 
 ---
 
