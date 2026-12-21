@@ -73,7 +73,7 @@ Scores are aggregated across games using a geometric mean. This provides a low-v
 
 
 In this benchmark:
-- The **benchmark owns the environment and the interaction loop betweeen the environment and the agent**
+- The **benchmark owns the environment and the interaction loop between the environment and the agent**
 - Agents are **called by the benchmark**
 - Agents do not control the benchmark, only respond to it
 
@@ -654,6 +654,8 @@ python atari_analyze.py atari_results/<experiment_name> --save_rolling --rolling
 Rolling results are written to the experiment directory as `rolling_<window>.npy`.
 
 ### Plotting Learning Curves
+
+Plotting requires `matplotlib` in the runtime environment.
 
 Plot the default 400k rolling curve with:
 

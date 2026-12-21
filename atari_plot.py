@@ -15,7 +15,6 @@
 
 import argparse
 import os
-import re
 import sys
 
 import numpy as np
@@ -35,18 +34,6 @@ def parse_args():
         help="maximum plotted points per curve, where 0 disables downsampling (default: 10000)",
     )
     return parser.parse_args()
-
-
-def parse_window(path):
-    name = os.path.basename(path)
-    match = re.fullmatch(r"rolling_([0-9]+(?:\.[0-9]+)?)([kMG]?)\.npy", name, re.IGNORECASE)
-    if match is None:
-        raise ValueError(f"can't determine rolling window from filename: {name}")
-
-    value = float(match.group(1))
-    unit = match.group(2).lower()
-    scale = {"": 1, "k": 1_000, "m": 1_000_000, "g": 1_000_000_000}[unit]
-    return int(value * scale)
 
 
 def format_frames(frames):
@@ -92,12 +79,6 @@ def main():
     for path, label in zip(args.rolling_files, labels):
         if not os.path.isfile(path):
             print(f"ERROR: rolling file not found: {path}", file=sys.stderr)
-            sys.exit(1)
-
-        try:
-            window = parse_window(path)
-        except ValueError as e:
-            print(f"ERROR: {e}", file=sys.stderr)
             sys.exit(1)
 
         data = np.load(path, mmap_mode="r", allow_pickle=False)

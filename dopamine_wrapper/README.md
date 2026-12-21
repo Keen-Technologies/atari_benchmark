@@ -2,9 +2,8 @@
 
 Minimal setup to run Dopamine agents inside the benchmark harness.
 
-This wrapper adapts Dopamine's training loop, including Atari 100k agents,
-to the benchmark's frame-driven execution model. No changes to Dopamine
-source are required.
+This wrapper adapts Dopamine agents to the benchmark's frame-driven execution model.
+No changes to Dopamine source are required.
 
 For details on adapting existing Atari agents and frameworks to the benchmark
 interface, see [PORTING_GUIDE.md](../PORTING_GUIDE.md).
