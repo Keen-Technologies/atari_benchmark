@@ -1,4 +1,4 @@
-# Dopamine Benchmark
+# Dopamine Wrapper
 
 Minimal setup to run Dopamine agents inside the benchmark harness.
 
@@ -112,3 +112,16 @@ replay buffer under the pinned Dopamine dependency stack.
 - PPO uses a dedicated preprocessing/episode-handling path and wrapper-level
 compatibility shims for the discrete PPO implementation.
 - No modifications to the Dopamine source tree are required.
+
+## Upstream Software
+
+This wrapper adapts the [Dopamine](https://github.com/google/dopamine) reinforcement learning framework to the GMAtari agent interface.
+The supplied Dockerfile uses a pinned Dopamine revision for reproducibility. The Dopamine source tree is unchanged. The wrapper applies runtime compatibility shims where needed for the pinned dependency stack.
+
+The container also includes a pinned subset of OpenAI Baselines used by the Dopamine dependency stack.
+
+If you use Dopamine agents in research, please cite:
+
+> Castro, P. S., Moitra, S., Gelada, C., Kumar, S., & Bellemare, M. G. (2018). *Dopamine: A Research Framework for Deep Reinforcement Learning*. arXiv:1812.06110.
+
+Results using a specific agent should also cite the corresponding agent paper.

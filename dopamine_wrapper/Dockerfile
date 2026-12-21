@@ -44,6 +44,7 @@ RUN mkdir -p /workspaces/openai && \
     git checkout 2bca790 && \
     mkdir -p /workspaces/openai/baselines && \
     cp -r baselines/common /workspaces/openai/baselines/ && \
+    cp LICENSE /workspaces/openai/baselines/LICENSE && \
     touch /workspaces/openai/baselines/__init__.py && \
     rm -rf /tmp/baselines
 
