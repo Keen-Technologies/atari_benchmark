@@ -17,6 +17,50 @@ while agents are treated as interchangeable components. The benchmark protocol i
 
 ---
 
+## Quick Start
+
+Build and start the default benchmark container:
+
+```bash
+./docker_build.sh
+./docker_run.sh
+```
+
+Inside the container, run a short smoke test with the bundled scratch agent:
+
+```bash
+python atari_run.py agent_scratch \
+    --instances 1 \
+    --cycle_frames 10000 \
+    --experiment scratch_test
+```
+
+Analyze the result and generate learning-curve data:
+
+```bash
+python atari_analyze.py atari_results/scratch_test --save_rolling
+```
+
+Plot the learning curve:
+
+```bash
+python atari_plot.py atari_results/scratch_test/rolling_400k.npy
+```
+
+This runs a single game for 10,000 emulator frames and is intended only to verify that the agent, benchmark harness, analysis, and plotting pipeline are working.
+
+To run the standard benchmark configuration, omit `--instances` and `--cycle_frames`:
+
+```bash
+python atari_run.py agent_scratch
+```
+
+The standard configuration runs all 32 benchmark games for 400k frames each.
+
+Agents with additional dependencies may provide their own Dockerfile. For example, see [`dopamine_wrapper/README.md`](dopamine_wrapper/README.md) for running the bundled Dopamine agents.
+
+---
+
 ## Benchmark Purpose
 
 The benchmark supports two purposes.

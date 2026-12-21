@@ -108,7 +108,7 @@ def main():
         rows = sample_rows(len(data), args.max_points)
         sampled = data[rows]
 
-        frame = np.arange(window, window + len(data), dtype=np.int64)[rows]
+        frame = np.arange(1, len(data) + 1, dtype=np.int64)[rows]
         aggregate = sampled[:, -1]
 
         (line,) = ax.plot(frame, aggregate, linewidth=2.0, label=label)
