@@ -1,0 +1,33 @@
+cff-version: 1.2.0
+message: "If you use this benchmark, please cite the associated paper."
+title: "GMAtari"
+type: software
+authors:
+  - family-names: Dohare
+    given-names: Shibhansh
+  - family-names: Kennickell
+    given-names: Gloria
+  - family-names: Asabor
+    given-names: Rex
+  - family-names: Modayil
+    given-names: Joseph
+  - family-names: Carmack
+    given-names: John
+repository-code: "https://github.com/Keen-Technologies/atari_benchmark"
+license: Apache-2.0
+preferred-citation:
+  type: generic
+  title: "GMAtari: An Atari Benchmark With Standardized Interface and Evaluation"
+  authors:
+    - family-names: Dohare
+      given-names: Shibhansh
+    - family-names: Kennickell
+      given-names: Gloria
+    - family-names: Asabor
+      given-names: Rex
+    - family-names: Modayil
+      given-names: Joseph
+    - family-names: Carmack
+      given-names: John
+  year: 2026
+  url: "https://arxiv.org/abs/2612.29626"

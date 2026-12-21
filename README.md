@@ -3,6 +3,8 @@
 The Atari Benchmark is a standardized framework for evaluating reinforcement learning agents on Atari games, with an emphasis on comparability,
 reproducibility, and reliability.
 
+**Paper:** [GMAtari: An Atari Benchmark With Standardized Interface and Evaluation](https://arxiv.org/abs/2612.29626)
+
 ---
 
 ## Motivation
@@ -863,3 +865,19 @@ Output:
 - MP4 video at 60 FPS
 
 ---
+
+## Citation
+
+If you use GMAtari in your research, please cite:
+
+```bibtex
+@misc{gmatari,
+      title={GMAtari: An Atari Benchmark With Standardized Interface and Evaluation},
+      author={Shibhansh Dohare and Gloria Kennickell and Rex Asabor and Joseph Modayil and John Carmack},
+      year={2026},
+      eprint={2612.29626},
+      archivePrefix={arXiv},
+      primaryClass={cs.LG},
+      url={https://arxiv.org/abs/2612.29626},
+}
+```
