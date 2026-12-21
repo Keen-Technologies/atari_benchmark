@@ -1,7 +1,7 @@
 # Atari Benchmark
 
 The Atari Benchmark is a standardized framework for evaluating reinforcement learning agents on Atari games, with an emphasis on comparability,
-reproducibility, and reliability.
+reproducibility, reliability, and efficient agent evaluation.
 
 **Paper:** [GMAtari: An Atari Benchmark With Standardized Interface and Evaluation](https://arxiv.org/abs/2612.29626)
 
@@ -281,7 +281,7 @@ They should not be compared directly to benchmark scores, because:
 - Only one game contributes
 - Geometric aggregation across the benchmark game set is no longer meaningful
 
-Benchmark scores are only meaningful when **many games contribute to the same experiment**.
+Benchmark scores are only meaningful when **the same games contribute to the same experiment**.
 
 
 ---
@@ -825,7 +825,7 @@ Output:
 
 ## Additional Capability: Multi-Cycle Training
 
-The harness also supports running an agent across sequential cycles of different Atari games without resetting learned agent state between games.
+The harness also supports running an agent across sequential cycles of different Atari games without resetting learned agent state between games. The default game order is alphabetical.
 
 This mode is not part of the canonical GMAtari benchmark protocol, but is available for experiments involving transfer, interference, plasticity, and continual learning. See the `--cycles` and `--cycle_games` options in `atari_bench.py`.
 
