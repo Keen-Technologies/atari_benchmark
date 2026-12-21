@@ -829,6 +829,8 @@ The harness also supports running an agent across sequential cycles of different
 
 This mode is not part of the canonical GMAtari benchmark protocol, but is available for experiments involving transfer, interference, plasticity, and continual learning. See the `--cycles` and `--cycle_games` options in `atari_bench.py`.
 
+Keen is particularly interested in advances in this setting and welcomes reports of results using the multi-cycle capability.
+
 ---
 
 ## Citation
