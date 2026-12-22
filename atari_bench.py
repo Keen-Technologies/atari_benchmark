@@ -538,6 +538,14 @@ def main(argv):
         next_frame = frame + 1
         switching_game = (next_frame % args.cycle_frames == 0) and (next_frame < total_frames)
 
+        current_lives = ale.lives()
+
+        # Some games (e.g. amidar) can report 0 lives immediately after reset
+        # and initialize the actual life count after play begins. Track increases
+        # as well as decreases so subsequent life losses are detected correctly.
+        life_lost = current_lives < previous_lives
+        previous_lives = current_lives
+
         if switching_game:
             # select the next game now, but do not load it until the current game's
             # state and final partial episode have been recorded below.
@@ -546,8 +554,7 @@ def main(argv):
             end_of_episode = 3  # terminated without game over
         elif ale.game_over():
             end_of_episode = 2  # game over
-        elif ale.lives() < previous_lives:
-            previous_lives = ale.lives()
+        elif life_lost:
             end_of_episode = 1  # loss of life
         elif frames_without_reward >= max_frames_without_reward:
             end_of_episode = 3  # terminated without game over
@@ -728,10 +735,16 @@ def main(argv):
                     # inspect the ALE state produced by the action above
                     end_of_episode = 0
 
+                    # Some games (e.g. Amidar) can report 0 lives immediately after reset
+                    # and initialize the actual life count after play begins. Track increases
+                    # as well as decreases so subsequent life losses are detected correctly.
+                    current_lives = ale.lives()
+                    life_lost = current_lives < previous_lives
+                    previous_lives = current_lives
+
                     if ale.game_over():
                         end_of_episode = 2
-                    elif ale.lives() < previous_lives:
-                        previous_lives = ale.lives()
+                    elif life_lost:
                         end_of_episode = 1
                     elif frames_without_reward >= max_frames_without_reward:
                         end_of_episode = 3
