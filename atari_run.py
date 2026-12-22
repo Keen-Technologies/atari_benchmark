@@ -130,6 +130,10 @@ def main():
         experiment_dir = f"{agent_name}_{idx}"
 
     base_dir = os.path.join(results_dir, experiment_dir)
+    if os.path.isdir(base_dir) and os.listdir(base_dir):
+        print(f"ERROR: experiment directory is not empty: {base_dir}")
+        sys.exit(1)
+
     os.makedirs(base_dir, exist_ok=True)
 
     # copy the experiment code into the experiment_dir so it can be executed without worrying about
